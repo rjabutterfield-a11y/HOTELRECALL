@@ -1,0 +1,769 @@
+import { useState, useEffect, useRef } from "react";
+import { ArrowLeft, ArrowRight, Package, X, RotateCcw } from "lucide-react";
+
+// ============================================================
+//  GAME DATA — Edit all room descriptions, dialogue & puzzles here
+// ============================================================
+const gameData = {
+  npcs: {
+    barnaby: {
+      id: "barnaby", name: "Barnaby the Bellhop", emoji: "🛎️", color: "bg-amber-800",
+      description: "Barnaby has the posture of a man who has carried too many bags for too many decades. His uniform predates several wars. He regards you with the weary resignation of someone who has seen absolutely everything and found it all mildly disappointing.",
+      startNode: "greet",
+      nodes: {
+        greet: {
+          text: "Ah. Another one. Fresh from the loop, are we? Don't bother denying it — you've got that 'I just woke up and reality feels optional' look about you. Name's Barnaby. Been a bellhop here since before the hotel had a concept of 'here.' What do you want?",
+          options: [
+            { label: "Ask about the hotel", next: "hotel_info" },
+            { label: "Ask about the Master Key", next: "key_ask" },
+            { label: "💎 Give him the Platinum Tip", requires: "platinum_tip", action: "consume:platinum_tip", gives: "master_key", next: "key_reward" },
+            { label: "Leave", next: null },
+          ],
+        },
+        hotel_info: {
+          text: "The Hotel Paradox has been fully booked since 1987. Nobody checks out. Nobody knows who owns it. The Wi-Fi password is a philosophical question with no answer, which I consider a design flaw. The restaurant serves only continental breakfast, and the continent in question is unclear.",
+          options: [{ label: "Ask about escaping", next: "escape_hint" }, { label: "Go back", next: "greet" }],
+        },
+        escape_hint: {
+          text: "Escape? Ha! Three guests have tried in my tenure. One is now a potted fern in the lobby. One became the corridor carpet pattern. The third managed to find the Exit Room — Room 205. But you'll need the Master Key. And I'll need a very good tip. Specifically, the Platinum Tip. Very rare. Very shiny. Mr. Ledger in Room 106 awards them to guests of... exceptional persistence.",
+          options: [{ label: "Thanks for the tip about the tip.", next: "tip_pun" }, { label: "Go back", next: "greet" }],
+        },
+        tip_pun: {
+          text: "...",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+        key_ask: {
+          text: "The Master Key? I have one, yes. Been in my waistcoat pocket for thirty years. I'll give it to a guest who brings me a Platinum Tip. Until then — no.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+        key_reward: {
+          text: "A Platinum Tip! I haven't seen one of these since... a very long time. You've earned this, traveller. The Master Key opens Room 205. Good luck. You'll need considerably more of it than you currently have.",
+          options: [{ label: "Leave", next: null }],
+        },
+      },
+    },
+    clarissa: {
+      id: "clarissa", name: "Clarissa the Concierge", emoji: "📋", color: "bg-blue-700",
+      description: "Clarissa has the energy of someone who has read every hotel policy document twice and found them personally fulfilling. Her smile is technically correct.",
+      startNode: "greet",
+      passwordNode: true, passwordCorrect: "SWORDFISH", passwordGives: "privacy_waiver",
+      nodes: {
+        greet: {
+          text: "Good day, valued guest! Welcome to the Hotel Paradox. I'm Clarissa. I handle all guest services, regulatory compliance, and the occasional existential complaint. How may I assist you today?",
+          options: [
+            { label: "Ask about the rules", next: "rules" },
+            { label: "Ask about the Privacy Waiver", next: "waiver_ask" },
+            { label: "🔑 Enter the Privacy Waiver password", next: "__password__" },
+            { label: "Leave", next: null },
+          ],
+        },
+        rules: {
+          text: "Rule 1: There are rules. Rule 2: The rules may change. Rule 3: If a rule contradicts itself, see Rule 2. Rule 4: The complimentary breakfast is not complimentary in the emotional sense. Rule 5: Time loops are a feature, not a bug. Rule 6: Do NOT ask about Rule 6.",
+          options: [{ label: "What is Rule 6?", next: "rule_6" }, { label: "Go back", next: "greet" }],
+        },
+        rule_6: {
+          text: "I said do NOT ask about Rule 6.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+        waiver_ask: {
+          text: "The Privacy Waiver unlocks your full guest profile. To access it, I'll need the verification word. It's known only to one of our long-standing guests — Marion the Maid, in Room 105. She's been here since Loop 1. She knows things.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+        password_wrong: {
+          text: "I'm afraid that's not the correct word. Some words, when spoken in this hotel, have... consequences. Good day.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+        password_correct: {
+          text: "SWORDFISH! Yes, that's correct. Your full profile has been unlocked. Your guest history shows 47 previous loops, a fondness for the croissants, and one incident involving a mop we agreed to never speak of. A Privacy Waiver has been added to your inventory.",
+          options: [{ label: "Thank you, Clarissa.", next: null }],
+        },
+      },
+    },
+    chef: {
+      id: "chef", name: "Chef Soufflé", emoji: "👨‍🍳", color: "bg-orange-700",
+      description: "Chef Soufflé has the intensity of someone who takes continental breakfast Very Seriously. His hat adds approximately 40cm to his height and 100% to his sense of self-importance.",
+      startNode: "greet",
+      nodes: {
+        greet: {
+          text: "Non non non! Do not touch ze soufflé! It is in a delicate state of potential — both perfectly risen and collapsed until you observe it. What do you want? Quickly! Ze condensed temporal atmosphere is affecting ze gluten.",
+          options: [
+            { label: "Ask about the Boiler Room", next: "boiler_hint" },
+            { label: "Ask for the Smelly Croissant", next: "croissant_ask" },
+            { label: "Compliment his hat", next: "hat" },
+            { label: "Leave", next: null },
+          ],
+        },
+        boiler_hint: {
+          text: "Ze Boiler Room? Ze pipes speak — not metaphorically, they literally speak. Ze correct sequence to appease zem is: HOT, COLD, HOT, HOT, COLD. Do not do it wrong. I did ze wrong order once. I am still finding soot in ze crème brûlée.",
+          options: [{ label: "Note: HOT, COLD, HOT, HOT, COLD", next: "greet" }],
+        },
+        croissant_ask: {
+          text: "Ze Smelly Croissant? I have been saving it since Loop 3. It has achieved a state of fermentation that science cannot explain. Here. Take it. Perhaps it will be useful. Perhaps it will be terrible. With croissants, it is always both.",
+          options: [
+            { label: "Take the Smelly Croissant", gives: "smelly_croissant", next: "croissant_taken" },
+            { label: "Leave it", next: "greet" },
+          ],
+        },
+        croissant_taken: {
+          text: "You have made a choice. I respect that. Now please leave my kitchen before you influence ze soufflé's emotional state.",
+          options: [{ label: "Leave", next: null }],
+        },
+        hat: {
+          text: "Oui. It is magnificent. My grandmother made it from the hair of seventeen disappointed chefs. This is not a joke. Au revoir.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+      },
+    },
+    maid: {
+      id: "maid", name: "Maid Marion", emoji: "🧹", color: "bg-cyan-700",
+      description: "Maid Marion has been cleaning this hotel since before 'clean' was a concept. She does not look up from mopping. The mop, many guests have noted, seems reciprocally engaged.",
+      startNode: "greet",
+      nodes: {
+        greet: {
+          text: "*mops rhythmically without looking up* You're back. Or perhaps forward. Time is a hallway and we're all just mopping it. What is it this time?",
+          options: [
+            { label: "Ask about the Secret Knock", next: "knock" },
+            { label: "Ask for the verification word", next: "word_ask" },
+            { label: "Ask why she's always mopping", next: "mopping" },
+            { label: "Leave", next: null },
+          ],
+        },
+        knock: {
+          text: "*finally looks up* The Secret Knock. For Room 204 — the Portrait Hall. Three slow, two fast, one slow: KNOCK... KNOCK... KNOCK... knock knock... KNOCK. If you do it wrong, the portraits become temporarily sentient and they're very judgmental. I speak from experience.",
+          options: [
+            { label: "Learn the knock (+ get the password too)", gives: "secret_knock_knowledge", next: "both_tips" },
+            { label: "Go back", next: "greet" },
+          ],
+        },
+        both_tips: {
+          text: "The verification word Clarissa needs is SWORDFISH. Classic. Management has used it since 1987 on the grounds that 'nobody would guess something so obvious.' They are, in this one instance, correct.",
+          options: [{ label: "Thanks, Marion.", next: null }],
+        },
+        word_ask: {
+          text: "Trying to get into Clarissa's records? Smart. The word is SWORDFISH. Write it down. Or don't. You'll loop back eventually and ask again. You always do.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+        mopping: {
+          text: "The hotel generates ontological mess — spillage of meaning. I mop it up before it affects the guests. If I stopped for even one hour... *gestures at the carpet* ...that's what happens when you let the mess accumulate. Good day.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+      },
+    },
+    ledger: {
+      id: "ledger", name: "Mr. Ledger", emoji: "📊", color: "bg-red-900",
+      description: "Mr. Ledger sits behind a desk covered in ledgers. He is, himself, somehow ledger-shaped. He has been recording guest deaths since the hotel opened, and does so with the quiet satisfaction of a man who has found his calling.",
+      startNode: "greet",
+      nodes: {
+        greet: {
+          text: "Ah. Guest record updated. I track deaths here with great enthusiasm. Shall I be honest or encouraging? I can only do one at a time.",
+          options: [
+            { label: "Be honest.", next: "honest" },
+            { label: "Be encouraging.", next: "encouraging" },
+            { label: "Ask about the Platinum Tip", next: "tip_info" },
+            { label: "Leave", next: null },
+          ],
+        },
+        honest: {
+          text: "You will almost certainly fail. However, data from your previous loops suggests incremental progress. Guest 7 spent 340 loops trying to open a window. You, at least, are using the door.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+        encouraging: {
+          text: "You are doing wonderfully. Every loop is a new opportunity. ...No. I'm sorry. I can't do this. 'Committed' is the word I'd choose. 'Admirably persistent in the face of repeated failure.' There. Honest AND encouraging.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+        tip_info: {
+          text: "The Platinum Tip is awarded to guests who demonstrate exceptional dedication. Specifically: guests who have died at least 3 times show sufficient commitment. Have you experienced the requisite number of temporal resets?",
+          options: [
+            { label: "Yes — I've died 3+ times", requires: "3deaths", gives: "platinum_tip", next: "tip_reward" },
+            { label: "Not yet...", next: "tip_notenough" },
+          ],
+        },
+        tip_notenough: {
+          text: "Come back when you've died more. This sounds callous. It is callous. But death here is reversible and frankly character-building. Good day.",
+          options: [{ label: "Go back", next: "greet" }],
+        },
+        tip_reward: {
+          text: "Three deaths! Excellent commitment. Here — the Platinum Tip. Give it to Barnaby. He'll give you the Master Key. The bookkeeping is its own reward. ...That was a ledger pun. I have had years to practice.",
+          options: [{ label: "Leave", next: null }],
+        },
+      },
+    },
+  },
+
+  puzzles: {
+    seance: {
+      id: "seance", name: "Room 201 — The Séance Room",
+      color: "from-violet-900 via-purple-900 to-indigo-900", accent: "border-violet-400",
+      description: "Five candles sit on a pentagonal table. A ghostly voice intones: 'Light us in the order of the hotel floors — ground first, then ascending.' The candle labels read: THIRD, GROUND, FIFTH, SECOND, FOURTH.",
+      type: "click_order",
+      instruction: "Click the candles in order: Ground → Second → Third → Fourth → Fifth",
+      items: [
+        { id: "THIRD", label: "THIRD FLOOR", emoji: "🕯️" },
+        { id: "GROUND", label: "GROUND FLOOR", emoji: "🕯️" },
+        { id: "FIFTH", label: "FIFTH FLOOR", emoji: "🕯️" },
+        { id: "SECOND", label: "SECOND FLOOR", emoji: "🕯️" },
+        { id: "FOURTH", label: "FOURTH FLOOR", emoji: "🕯️" },
+      ],
+      solution: ["GROUND", "SECOND", "THIRD", "FOURTH", "FIFTH"],
+      reward: "brass_key", deathOnFail: true,
+      successText: "The candles ignite in perfect sequence. The voice says 'WELL DONE' in a tone suggesting it has been waiting a very long time. A small brass key falls from the ceiling. You pocket it and try not to think about where it came from.",
+      failText: "The candles snuff out. A ghostly sigh fills the room. 'Again,' says the voice.",
+    },
+    cipher: {
+      id: "cipher", name: "Room 202 — The Cipher Vault",
+      color: "from-zinc-900 via-stone-900 to-neutral-900", accent: "border-yellow-400",
+      description: "A large safe dominates the room. A note reads: 'The answer is the year the hotel became paradoxical.' Barnaby mentioned the hotel has been fully booked since a specific year...",
+      type: "enter_code",
+      instruction: "Enter the 4-digit year (hint: ask Barnaby about the hotel)",
+      solution: "1987",
+      reward: null, deathOnFail: false,
+      hint: "Hint: Barnaby mentioned the hotel has been fully booked since a particular year...",
+      successText: "The safe clicks open. Inside: a folded Privacy Waiver form. A sticky note reads 'SWORDFISH is the key to many things.' Noted.",
+      failText: "The safe emits a loud WRONG sound and releases a quantity of existential dread. You feel judged but not dead.",
+    },
+    boiler: {
+      id: "boiler", name: "Room 203 — The Boiler Room",
+      color: "from-orange-900 via-red-900 to-amber-900", accent: "border-orange-400",
+      description: "Five enormous pipes line the wall, each with a valve: HOT, COLD, HOT, COLD, HOT. A grease-stained manual says they must be activated in the correct thermal sequence or 'consequences will be experienced.' Chef Soufflé knows the sequence...",
+      type: "click_order",
+      instruction: "Click valves in order: HOT #1 → COLD #1 → HOT #2 → HOT #3 → COLD #2",
+      items: [
+        { id: "HOT1", label: "HOT VALVE #1", emoji: "🔥" },
+        { id: "COLD1", label: "COLD VALVE #1", emoji: "❄️" },
+        { id: "HOT2", label: "HOT VALVE #2", emoji: "🔥" },
+        { id: "COLD2", label: "COLD VALVE #2", emoji: "❄️" },
+        { id: "HOT3", label: "HOT VALVE #3", emoji: "🔥" },
+      ],
+      solution: ["HOT1", "COLD1", "HOT2", "HOT3", "COLD2"],
+      reward: "rusty_key", deathOnFail: true,
+      successText: "The pipes groan in approval. A small hatch opens in the floor, revealing a Rusty Key. The pipes say, in a voice like a very large kettle: 'THANK YOU.' You say you're welcome, because it seems polite.",
+      failText: "The pipes make a sound like a tuba falling down stairs. Something involving steam occurs.",
+    },
+    portraits: {
+      id: "portraits", name: "Room 204 — The Portrait Hall",
+      color: "from-green-900 via-emerald-900 to-teal-900", accent: "border-emerald-400",
+      description: "Four enormous portraits hang on the wall, each depicting a previous hotel guest with an expression of profound regret. A plaque reads: 'Knock, and they shall judge.' Maid Marion knows the secret knock...",
+      type: "knock",
+      instruction: "Perform the Secret Knock (learn it from Maid Marion in Room 105)",
+      knockPattern: ["slow","slow","slow","fast","fast","slow"],
+      knockLabels: ["KNOCK","KNOCK","KNOCK","knock","knock","KNOCK"],
+      reward: "brass_token", deathOnFail: true,
+      successText: "The portraits nod in unison. One reaches out of its frame — yes, literally — and hands you a brass token. 'We have been waiting,' they say in chorus. You take the token and resolve to think about this later.",
+      failText: "The portraits come to life and deliver devastating critiques of your fashion choices and general existence. You crumble.",
+    },
+    exit: {
+      id: "exit", name: "Room 205 — The Exit",
+      color: "from-sky-900 via-blue-900 to-indigo-900", accent: "border-sky-400",
+      description: "A single door stands with the quiet dignity of a door that knows exactly what it is. A keyhole glimmers. A sign reads: 'Authorised Guests Only. You Probably Are Not Authorised.' This appears to be wrong.",
+      type: "use_item",
+      instruction: "Use the Master Key from your inventory",
+      requiredItem: "master_key",
+      reward: null, deathOnFail: false, isWin: true,
+      successText: "The Master Key turns with a click that resonates through seventeen layers of reality. The door opens onto a sunlit street. A taxi idles at the kerb. You step through — FREE AT LAST.",
+      failText: "The door remains stubbornly closed. The sign updates to read: 'Nice Try Though.'",
+    },
+  },
+
+  items: {
+    rusty_key: { name: "Rusty Key", emoji: "🗝️", desc: "Whatever it unlocks, it unlocks reluctantly." },
+    smelly_croissant: { name: "Smelly Croissant", emoji: "🥐", desc: "It has transcended ordinary pastry. It smells, somehow, of ambition." },
+    privacy_waiver: { name: "Privacy Waiver", emoji: "📄", desc: "Waives your right to privacy in exchange for access to your own memories." },
+    platinum_tip: { name: "Platinum Tip", emoji: "⭐", desc: "A gratuity of legendary rarity, awarded to the persistently unfortunate." },
+    master_key: { name: "Master Key", emoji: "🔑", desc: "Opens Room 205. Also, metaphorically, quite a few other things." },
+    brass_key: { name: "Brass Key", emoji: "🪄", desc: "Slightly spectral. Warm to the touch despite the cold room it came from." },
+    brass_token: { name: "Brass Token", emoji: "🪙", desc: "Inscribed: 'You Cannot Check Out But You May Leave.'" },
+    secret_knock_knowledge: { name: "Secret Knock", emoji: "👊", desc: "Three slow, two fast, one slow. This knowledge feels weighty." },
+  },
+
+  corridorDoors: [
+    { id: "barnaby",  label: "Room 102", sub: "Bellhop Station",  type: "npc",    icon: "🛎️" },
+    { id: "clarissa", label: "Room 103", sub: "Concierge Desk",   type: "npc",    icon: "📋" },
+    { id: "chef",     label: "Room 104", sub: "Hotel Kitchen",    type: "npc",    icon: "👨‍🍳" },
+    { id: "maid",     label: "Room 105", sub: "Linen Closet",     type: "npc",    icon: "🧹" },
+    { id: "ledger",   label: "Room 106", sub: "Accounting",       type: "npc",    icon: "📊" },
+    { id: "seance",   label: "Room 201", sub: "The Séance Room",  type: "puzzle", icon: "🕯️" },
+    { id: "cipher",   label: "Room 202", sub: "The Cipher Vault", type: "puzzle", icon: "🔐" },
+    { id: "boiler",   label: "Room 203", sub: "The Boiler Room",  type: "puzzle", icon: "⚙️" },
+    { id: "portraits",label: "Room 204", sub: "Portrait Hall",    type: "puzzle", icon: "🖼️" },
+    { id: "exit",     label: "Room 205", sub: "The Exit (?)",     type: "puzzle", icon: "🚪" },
+  ],
+};
+
+// ============================================================
+//  INITIAL GAME STATE
+// ============================================================
+const INIT = {
+  scene: "bedroom",
+  sceneTarget: null,
+  dialogueNode: null,
+  puzzleClicks: [],
+  puzzleInput: "",
+  knockProgress: 0,
+  passwordInput: "",
+  showPassword: false,
+  inventory: [],
+  resets: 0,
+  completedPuzzles: new Set(),
+  narration: "You wake up in Room 101. The ceiling fan spins at a philosophical angle. The carpet pattern judges you.",
+  resetting: false,
+  won: false,
+  corridorPage: 0,
+};
+
+// ============================================================
+//  MAIN COMPONENT
+// ============================================================
+export default function HotelParadox() {
+  const [g, setG] = useState(INIT);
+  const narRef = useRef();
+
+  useEffect(() => {
+    if (narRef.current) narRef.current.scrollTop = narRef.current.scrollHeight;
+  }, [g.narration]);
+
+  const set = (patch) => setG(s => ({ ...s, ...patch }));
+  const hasItem = (id) => g.inventory.includes(id);
+  const giveItem = (id) => setG(s => s.inventory.includes(id) ? s : { ...s, inventory: [...s.inventory, id] });
+  const takeItem = (id) => setG(s => ({ ...s, inventory: s.inventory.filter(i => i !== id) }));
+
+  const die = (msg) => {
+    set({ resetting: true, narration: msg + "\n\n⚠️  TEMPORAL RESET INITIATED..." });
+    setTimeout(() => setG(s => ({
+      ...INIT,
+      inventory: s.inventory,
+      resets: s.resets + 1,
+      completedPuzzles: s.completedPuzzles,
+      resetting: false,
+      narration: `Loop ${s.resets + 1}. You wake up in Room 101. The reset counter ticks up with quiet inevitability.`,
+    })), 2200);
+  };
+
+  const goCorr = () => set({ scene: "corridor", sceneTarget: null, narration: "The Grand Corridor stretches impossibly before you. Ten doors await. The carpet pattern shifts when you look away." });
+  const goBed  = () => set({ scene: "bedroom",  sceneTarget: null, narration: "You return to Room 101. The ceiling fan continues its philosophical rotation." });
+
+  const enterNPC = (id) => {
+    const npc = gameData.npcs[id];
+    set({ scene: "npc", sceneTarget: id, dialogueNode: npc.startNode, showPassword: false, passwordInput: "", narration: npc.description });
+  };
+
+  const enterPuzzle = (id) => {
+    if (g.completedPuzzles.has(id)) { set({ narration: "You've already solved this room. It sits quietly, puzzle solved." }); return; }
+    const p = gameData.puzzles[id];
+    set({ scene: "puzzle", sceneTarget: id, puzzleClicks: [], puzzleInput: "", knockProgress: 0, narration: p.description });
+  };
+
+  // ── Dialogue handler
+  const pickOption = (opt) => {
+    const npc = gameData.npcs[g.sceneTarget];
+    if (opt.next === "__password__") { set({ showPassword: true, narration: "Clarissa leans forward expectantly. 'The verification word, if you please...'" }); return; }
+    if (opt.requires === "platinum_tip" && !hasItem("platinum_tip")) { set({ narration: "Your pockets are distressingly Platinum-Tip-free." }); return; }
+    if (opt.requires === "3deaths" && g.resets < 3) { set({ narration: `Mr. Ledger consults his ledger. 'The numbers don't support that claim. You need ${3 - g.resets} more death(s).'` }); return; }
+    if (opt.action === "consume:platinum_tip") takeItem("platinum_tip");
+    if (opt.gives) giveItem(opt.gives);
+    if (opt.next === null) { goCorr(); return; }
+    const node = npc.nodes[opt.next];
+    if (node?.gives) giveItem(node.gives);
+    set({ dialogueNode: opt.next, narration: node?.text || "..." });
+  };
+
+  const submitPassword = () => {
+    const npc = gameData.npcs[g.sceneTarget];
+    const correct = g.passwordInput.trim().toUpperCase() === npc.passwordCorrect;
+    const nextKey = correct ? "password_correct" : "password_wrong";
+    const node = npc.nodes[nextKey];
+    if (correct && npc.passwordGives) giveItem(npc.passwordGives);
+    set({ showPassword: false, passwordInput: "", dialogueNode: nextKey, narration: node?.text });
+  };
+
+  // ── Puzzle handlers
+  const clickPuzzleItem = (itemId) => {
+    const p = gameData.puzzles[g.sceneTarget];
+    const next = [...g.puzzleClicks, itemId];
+    if (p.solution[next.length - 1] !== itemId) {
+      p.deathOnFail ? die(p.failText) : set({ puzzleClicks: [], narration: p.failText + "\n\nYour attempt resets." });
+      return;
+    }
+    if (next.length === p.solution.length) {
+      const done = new Set([...g.completedPuzzles, p.id]);
+      if (p.reward) giveItem(p.reward);
+      if (p.isWin) { setG(s => ({ ...s, completedPuzzles: done, won: true, narration: p.successText })); return; }
+      setG(s => ({ ...s, completedPuzzles: done, puzzleClicks: next, narration: p.successText }));
+    } else {
+      set({ puzzleClicks: next });
+    }
+  };
+
+  const submitCode = () => {
+    const p = gameData.puzzles[g.sceneTarget];
+    if (g.puzzleInput.trim() === p.solution) {
+      const done = new Set([...g.completedPuzzles, p.id]);
+      if (p.reward) giveItem(p.reward);
+      setG(s => ({ ...s, completedPuzzles: done, narration: p.successText }));
+    } else {
+      if (p.deathOnFail) die(p.failText);
+      else set({ narration: p.failText + (p.hint ? "\n\n" + p.hint : "") });
+    }
+  };
+
+  const useItemOnPuzzle = (itemId) => {
+    const p = gameData.puzzles[g.sceneTarget];
+    if (itemId === p.requiredItem) {
+      const done = new Set([...g.completedPuzzles, p.id]);
+      if (p.reward) giveItem(p.reward);
+      if (p.isWin) { setG(s => ({ ...s, completedPuzzles: done, won: true, narration: p.successText })); return; }
+      setG(s => ({ ...s, completedPuzzles: done, narration: p.successText }));
+    } else {
+      set({ narration: `You try the ${gameData.items[itemId]?.name || itemId} here. Nothing happens except a vague sense of misapplication.` });
+    }
+  };
+
+  const doKnock = (type) => {
+    const p = gameData.puzzles[g.sceneTarget];
+    const expected = p.knockPattern[g.knockProgress];
+    if (type !== expected) {
+      p.deathOnFail ? die(p.failText) : set({ knockProgress: 0, narration: "Wrong knock. The portraits stir disapprovingly. Starting over..." });
+      return;
+    }
+    const np = g.knockProgress + 1;
+    if (np === p.knockPattern.length) {
+      const done = new Set([...g.completedPuzzles, p.id]);
+      if (p.reward) giveItem(p.reward);
+      setG(s => ({ ...s, completedPuzzles: done, knockProgress: np, narration: p.successText }));
+    } else {
+      set({ knockProgress: np });
+    }
+  };
+
+  // ── Win / Reset screens
+  if (g.won) return <WinScreen resets={g.resets} />;
+  if (g.resetting) return (
+    <div className="min-h-screen bg-black flex flex-col items-center justify-center gap-6">
+      <div className="text-red-500 text-7xl animate-ping">⚠️</div>
+      <div className="text-white font-mono text-2xl animate-pulse tracking-widest">TEMPORAL RESET IN PROGRESS</div>
+      <div className="text-gray-500 font-mono text-sm">Please hold. Your timeline is being recycled for parts.</div>
+    </div>
+  );
+
+  // ── Main layout
+  return (
+    <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col" style={{ fontFamily: "'Georgia', serif" }}>
+      {/* Header */}
+      <header className="bg-gray-900 border-b border-amber-800/60 px-4 py-2 flex items-center justify-between shrink-0">
+        <div>
+          <h1 className="text-amber-400 text-lg font-bold tracking-widest uppercase">🏨 The Hotel Paradox</h1>
+          <p className="text-gray-600 text-xs italic">A Surreal Point-and-Click Adventure</p>
+        </div>
+        <div className="flex gap-5 text-xs font-mono">
+          <span className="text-red-400"><RotateCcw className="inline w-3 h-3 mr-1" />Resets: {g.resets}</span>
+          <span className="text-purple-400"><Package className="inline w-3 h-3 mr-1" />Items: {g.inventory.length}</span>
+          <span className="text-green-400">✅ {g.completedPuzzles.size}/5 Solved</span>
+        </div>
+      </header>
+
+      <div className="flex flex-1 overflow-hidden min-h-0">
+        {/* Main area */}
+        <main className="flex-1 flex flex-col min-w-0">
+          <SceneArea g={g} />
+          <div className="bg-gray-900 border-y border-gray-700 overflow-y-auto" style={{ minHeight: "6rem", maxHeight: "16rem" }}>
+            <InteractionPanel g={g} set={set} goCorr={goCorr} goBed={goBed}
+              enterNPC={enterNPC} enterPuzzle={enterPuzzle}
+              pickOption={pickOption} submitPassword={submitPassword}
+              clickPuzzleItem={clickPuzzleItem} submitCode={submitCode}
+              useItemOnPuzzle={useItemOnPuzzle} doKnock={doKnock}
+              hasItem={hasItem} />
+          </div>
+          {/* Narration box */}
+          <div ref={narRef} className="bg-gray-950 border-t border-gray-800 p-4 overflow-y-auto shrink-0" style={{ height: "7rem" }}>
+            <p className="text-sm text-amber-100 leading-relaxed italic whitespace-pre-line">{g.narration}</p>
+          </div>
+        </main>
+
+        {/* Inventory sidebar */}
+        <aside className="w-40 bg-gray-900 border-l border-gray-700 flex flex-col shrink-0">
+          <div className="px-3 py-2 border-b border-gray-700 flex items-center gap-1">
+            <Package className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-amber-400 text-xs font-bold uppercase tracking-widest">Inventory</span>
+          </div>
+          <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1.5">
+            {g.inventory.length === 0 && <p className="text-gray-600 text-xs italic text-center mt-4">Empty.<br />Symbolically rich.</p>}
+            {g.inventory.map(id => {
+              const item = gameData.items[id];
+              if (!item) return null;
+              return (
+                <div key={id} title={item.desc}
+                  className="bg-gray-800 border border-gray-600 hover:border-amber-600 rounded p-1.5 flex flex-col items-center gap-0.5 cursor-default transition-colors">
+                  <div className="text-xl">{item.emoji}</div>
+                  <div className="text-xs text-center text-gray-300 leading-tight">{item.name}</div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="p-2 border-t border-gray-700 text-center text-xs text-gray-600">
+            <div>⟳ Resets: {g.resets}</div>
+            <div className="mt-0.5">Puzzles: {g.completedPuzzles.size}/5</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+// ── Scene Image Area
+function SceneArea({ g }) {
+  if (g.scene === "bedroom") return (
+    <div className="flex-1 min-h-44 bg-gradient-to-br from-indigo-900 via-purple-900 to-slate-900 flex flex-col items-center justify-center border-b border-purple-800">
+      <div className="text-6xl mb-2">🛏️</div>
+      <div className="text-purple-300 font-bold">Room 101 — The Bedroom</div>
+      <div className="text-purple-600 text-sm">Starting point. {g.resets > 0 ? `Loop #${g.resets + 1}` : "The very first time. Probably."}</div>
+    </div>
+  );
+
+  if (g.scene === "corridor") return (
+    <div className="flex-1 min-h-44 bg-gradient-to-br from-slate-900 via-zinc-900 to-stone-900 flex flex-col items-center justify-center border-b border-amber-800">
+      <div className="text-6xl mb-2">🚪</div>
+      <div className="text-amber-300 font-bold">The Grand Corridor</div>
+      <div className="text-amber-700 text-sm">Ten doors. The carpet pattern shifts when you look away.</div>
+    </div>
+  );
+
+  if (g.scene === "npc") {
+    const npc = gameData.npcs[g.sceneTarget];
+    return (
+      <div className="flex-1 min-h-44 bg-gradient-to-br from-emerald-900 via-teal-900 to-cyan-900 flex flex-col items-center justify-center border-b border-teal-700">
+        <div className={`w-20 h-20 rounded-full ${npc.color} flex items-center justify-center text-4xl border-4 border-teal-400 mb-2`}>{npc.emoji}</div>
+        <div className="text-teal-300 font-bold">{npc.name}</div>
+      </div>
+    );
+  }
+
+  if (g.scene === "puzzle") {
+    const p = gameData.puzzles[g.sceneTarget];
+    return (
+      <div className={`flex-1 min-h-44 bg-gradient-to-br ${p.color} flex flex-col items-center justify-center border-b ${p.accent}`}>
+        <div className="text-5xl mb-2">🧩</div>
+        <div className="text-orange-300 font-bold">{p.name}</div>
+        {g.completedPuzzles.has(g.sceneTarget) && <div className="mt-1 text-green-400 text-sm font-bold">✅ SOLVED</div>}
+      </div>
+    );
+  }
+  return null;
+}
+
+// ── Interaction Panel
+function InteractionPanel({ g, set, goCorr, goBed, enterNPC, enterPuzzle, pickOption, submitPassword, clickPuzzleItem, submitCode, useItemOnPuzzle, doKnock, hasItem }) {
+  const { scene, sceneTarget, dialogueNode, completedPuzzles, puzzleClicks, knockProgress, resets } = g;
+  const btn = "px-3 py-1.5 rounded text-sm border transition-colors";
+
+  // BEDROOM
+  if (scene === "bedroom") return (
+    <div className="p-3 flex flex-wrap gap-2 items-center">
+      <button onClick={() => set({ narration: "The bed is made with military precision. Under the pillow: a laminated card reading 'Welcome to the Hotel Paradox. Your cooperation in not questioning the fundamental nature of your existence is greatly appreciated. — Management'" })}
+        className={`${btn} border-purple-700 bg-purple-900/40 hover:bg-purple-800/50 text-purple-200`}>Examine the Bed</button>
+      <button onClick={() => set({ narration: "Your reflection stares back with the haunted eyes of someone who has been here before. Possibly many times. It mouths the word 'CROISSANT' at you urgently before reverting to normal reflection behaviour." })}
+        className={`${btn} border-purple-700 bg-purple-900/40 hover:bg-purple-800/50 text-purple-200`}>Look in the Mirror</button>
+      <button onClick={goCorr}
+        className={`${btn} border-amber-600 bg-amber-900/40 hover:bg-amber-800/50 text-amber-200 ml-auto`}>→ Go to the Corridor</button>
+    </div>
+  );
+
+  // CORRIDOR
+  if (scene === "corridor") {
+    const page = g.corridorPage || 0;
+    const perPage = 5;
+    const doors = gameData.corridorDoors;
+    const visible = doors.slice(page * perPage, page * perPage + perPage);
+    const pages = Math.ceil(doors.length / perPage);
+    return (
+      <div className="p-3">
+        <div className="flex gap-2 flex-wrap justify-center mb-2">
+          {visible.map(d => {
+            const done = d.type === "puzzle" && completedPuzzles.has(d.id);
+            return (
+              <button key={d.id}
+                onClick={() => d.type === "npc" ? enterNPC(d.id) : enterPuzzle(d.id)}
+                className={`flex flex-col items-center p-2 rounded border transition-all text-center min-w-[5.5rem]
+                  ${done ? "border-green-600 bg-green-900/30 text-green-300" : "border-amber-700 bg-gray-800/60 hover:bg-gray-700 hover:border-amber-400 text-amber-200"}`}>
+                <div className="text-xl">{done ? "✅" : d.icon}</div>
+                <div className="text-xs font-bold mt-0.5">{d.label}</div>
+                <div className="text-xs text-gray-500">{d.sub}</div>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center justify-between px-1">
+          <button disabled={page === 0} onClick={() => set({ corridorPage: page - 1 })}
+            className="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs disabled:opacity-30 flex items-center gap-1">
+            <ArrowLeft className="w-3 h-3" /> Prev
+          </button>
+          <span className="text-gray-600 text-xs">{page + 1}/{pages}</span>
+          <button disabled={page >= pages - 1} onClick={() => set({ corridorPage: page + 1 })}
+            className="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs disabled:opacity-30 flex items-center gap-1">
+            Next <ArrowRight className="w-3 h-3" />
+          </button>
+          <button onClick={goBed} className="text-xs text-gray-500 hover:text-gray-300 underline">← Bedroom</button>
+        </div>
+      </div>
+    );
+  }
+
+  // NPC
+  if (scene === "npc") {
+    const npc = gameData.npcs[sceneTarget];
+    const node = npc.nodes[dialogueNode];
+    if (g.showPassword) return (
+      <div className="p-4">
+        <p className="text-teal-400 text-xs font-bold mb-2 uppercase">Enter verification word:</p>
+        <div className="flex gap-2">
+          <input autoFocus type="text" value={g.passwordInput}
+            onChange={e => set({ passwordInput: e.target.value })}
+            onKeyDown={e => e.key === "Enter" && submitPassword()}
+            className="flex-1 bg-gray-800 border border-gray-600 rounded px-3 py-1.5 text-sm text-white font-mono uppercase"
+            placeholder="TYPE THE WORD..." />
+          <button onClick={submitPassword} className={`${btn} border-teal-600 bg-teal-900 hover:bg-teal-800 text-white`}>Submit</button>
+          <button onClick={() => set({ showPassword: false })} className={`${btn} border-gray-600 bg-gray-800 hover:bg-gray-700 text-gray-400`}><X className="w-4 h-4" /></button>
+        </div>
+      </div>
+    );
+    return (
+      <div className="p-3">
+        <p className="text-teal-400 text-xs font-bold mb-1 uppercase tracking-wider">{npc.name} says:</p>
+        <p className="text-gray-200 text-sm italic mb-3">"{node?.text}"</p>
+        <div className="flex flex-wrap gap-2">
+          {node?.options?.map((opt, i) => {
+            const locked = (opt.requires === "platinum_tip" && !hasItem("platinum_tip")) || (opt.requires === "3deaths" && resets < 3);
+            return (
+              <button key={i} onClick={() => pickOption(opt)} disabled={locked}
+                className={`${btn} ${locked ? "border-gray-700 bg-gray-800 text-gray-600 opacity-60" : "border-teal-700 bg-teal-900/40 hover:bg-teal-800/50 text-teal-200"}`}>
+                {opt.label}
+                {opt.requires === "platinum_tip" && !hasItem("platinum_tip") && " [need Platinum Tip]"}
+                {opt.requires === "3deaths" && resets < 3 && ` [need ${3 - resets} more deaths]`}
+              </button>
+            );
+          })}
+          <button onClick={goCorr} className={`${btn} border-gray-600 bg-gray-800 hover:bg-gray-700 text-gray-400 ml-auto`}>← Corridor</button>
+        </div>
+      </div>
+    );
+  }
+
+  // PUZZLE
+  if (scene === "puzzle") {
+    const p = gameData.puzzles[sceneTarget];
+    const done = completedPuzzles.has(sceneTarget);
+    if (done) return (
+      <div className="p-4 text-center">
+        <div className="text-green-400 font-bold mb-3">✅ Puzzle Complete!</div>
+        <button onClick={goCorr} className={`${btn} border-gray-600 bg-gray-700 hover:bg-gray-600 text-white`}>← Back to Corridor</button>
+      </div>
+    );
+
+    if (p.type === "click_order") return (
+      <div className="p-3">
+        <p className="text-orange-400 text-xs font-bold mb-0.5 uppercase">Click in correct order — {puzzleClicks.length}/{p.solution.length}</p>
+        <p className="text-gray-500 text-xs italic mb-2">{p.instruction}</p>
+        <div className="flex flex-wrap gap-2 mb-2">
+          {p.items.map(item => {
+            const ci = puzzleClicks.indexOf(item.id);
+            const clicked = ci !== -1;
+            return (
+              <button key={item.id} disabled={clicked} onClick={() => clickPuzzleItem(item.id)}
+                className={`px-3 py-1.5 rounded text-sm border flex items-center gap-1 transition-colors
+                  ${clicked ? "border-green-600 bg-green-900/40 text-green-300" : "border-orange-700 bg-orange-900/30 hover:bg-orange-800/40 text-orange-200"}`}>
+                {item.emoji} {item.label} {clicked ? `(#${ci + 1})` : ""}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => set({ puzzleClicks: [], narration: "You reset your attempt." })} className="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs">Reset</button>
+          <button onClick={goCorr} className="px-2 py-1 bg-gray-800 hover:bg-gray-700 rounded text-xs text-gray-500">← Corridor</button>
+        </div>
+      </div>
+    );
+
+    if (p.type === "enter_code") return (
+      <div className="p-4">
+        <p className="text-yellow-400 text-xs font-bold mb-0.5 uppercase">Enter the code:</p>
+        <p className="text-gray-500 text-xs italic mb-2">{p.instruction}</p>
+        <div className="flex gap-2 mb-2">
+          <input type="text" maxLength={6} value={g.puzzleInput}
+            onChange={e => set({ puzzleInput: e.target.value })}
+            onKeyDown={e => e.key === "Enter" && submitCode()}
+            className="flex-1 bg-gray-800 border border-gray-600 rounded px-3 py-1.5 text-sm text-white font-mono tracking-widest"
+            placeholder="_ _ _ _" />
+          <button onClick={submitCode} className={`${btn} border-yellow-700 bg-yellow-900 hover:bg-yellow-800 text-white`}>Submit</button>
+        </div>
+        <button onClick={goCorr} className="text-xs text-gray-500 hover:text-gray-300 underline">← Corridor</button>
+      </div>
+    );
+
+    if (p.type === "knock") return (
+      <div className="p-3">
+        <p className="text-emerald-400 text-xs font-bold mb-0.5 uppercase">Secret Knock — {knockProgress}/{p.knockPattern.length} done</p>
+        <p className="text-gray-500 text-xs italic mb-2">{p.instruction}</p>
+        <div className="flex gap-1 flex-wrap mb-2">
+          {p.knockLabels.map((l, i) => (
+            <span key={i} className={`text-xs px-1.5 py-0.5 rounded font-mono ${i < knockProgress ? "bg-green-700 text-green-200" : "bg-gray-700 text-gray-400"}`}>{l}</span>
+          ))}
+        </div>
+        <div className="flex gap-3 mb-2">
+          <button onClick={() => doKnock("slow")} className={`${btn} border-emerald-600 bg-emerald-900 hover:bg-emerald-800 text-emerald-200`}>KNOCK (slow)</button>
+          <button onClick={() => doKnock("fast")} className={`${btn} border-emerald-700/50 bg-emerald-900/30 hover:bg-emerald-800/30 text-emerald-400`}>knock (fast)</button>
+          <button onClick={() => set({ knockProgress: 0, narration: "You reset the knock sequence." })} className="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs">Reset</button>
+        </div>
+        <button onClick={goCorr} className="text-xs text-gray-500 hover:text-gray-300 underline">← Corridor</button>
+      </div>
+    );
+
+    if (p.type === "use_item") return (
+      <div className="p-4">
+        <p className="text-sky-400 text-xs font-bold mb-0.5 uppercase">Use an item from your inventory:</p>
+        <p className="text-gray-500 text-xs italic mb-2">{p.instruction}</p>
+        <div className="flex flex-wrap gap-2 mb-2">
+          {g.inventory.length === 0 && <p className="text-gray-600 text-sm italic">Your inventory is empty.</p>}
+          {g.inventory.map(id => {
+            const item = gameData.items[id];
+            return (
+              <button key={id} onClick={() => useItemOnPuzzle(id)}
+                className={`${btn} border-sky-700 bg-sky-900/40 hover:bg-sky-800/50 text-sky-200`}>
+                {item?.emoji} Use {item?.name}
+              </button>
+            );
+          })}
+        </div>
+        <button onClick={goCorr} className="text-xs text-gray-500 hover:text-gray-300 underline">← Corridor</button>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+// ── Win Screen
+function WinScreen({ resets }) {
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-sky-900 via-blue-900 to-indigo-900 flex flex-col items-center justify-center p-8 text-center">
+      <div className="text-6xl mb-4">🚪✨</div>
+      <h1 className="text-4xl text-amber-400 font-bold mb-4" style={{ fontFamily: "Georgia, serif" }}>
+        YOU ESCAPED<br />THE HOTEL PARADOX
+      </h1>
+      <p className="text-blue-200 text-lg mb-6 max-w-lg italic">
+        The taxi drove you through streets that gradually became more normal, until they were almost completely normal, which was, after everything, deeply strange.
+      </p>
+      <div className="bg-black/30 rounded-xl p-6 border border-sky-500 max-w-sm mb-6">
+        <p className="text-sky-300 text-sm font-mono mb-2">FINAL STATISTICS</p>
+        <p className="text-white text-2xl">Temporal Resets: <span className="text-amber-400 font-bold">{resets}</span></p>
+        <p className="text-gray-400 text-sm mt-2 italic">
+          {resets === 0 ? "Absolutely uncanny. Are you sure you've played this before?" :
+           resets < 3 ? "Impressive. You are an efficient sufferer." :
+           resets < 10 ? "A reasonable number of deaths for a hotel of this nature." :
+           "You died so many times the hotel has named a wing after you."}
+        </p>
+      </div>
+      <button onClick={() => window.location.reload()}
+        className="px-6 py-3 bg-amber-700 hover:bg-amber-600 border border-amber-500 rounded text-white font-bold text-lg">
+        🔄 Check Back In
+      </button>
+    </div>
+  );
+}
